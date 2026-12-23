@@ -1,13 +1,11 @@
-import {
-  ConflictException,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import * as bcrypt from 'bcryptjs';
+import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+
+const SALT_ROUNDS = 10;
 
 @Injectable()
 export class AuthService {
@@ -17,46 +15,35 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto) {
-    const email = dto.email.trim().toLowerCase();
-    const existing = await this.prisma.user.findUnique({ where: { email } });
+    const existing = await this.prisma.user.findUnique({ where: { email: dto.email } });
     if (existing) {
-      throw new ConflictException('Email sudah terdaftar');
+      throw new ConflictException('Email already registered');
     }
 
-    const passwordHash = await bcrypt.hash(dto.password, 10);
+    const passwordHash = await bcrypt.hash(dto.password, SALT_ROUNDS);
     const user = await this.prisma.user.create({
-      data: { email, passwordHash },
-      select: { id: true, email: true, createdAt: true },
+      data: { email: dto.email, passwordHash },
     });
 
-    const access_token = await this.jwtService.signAsync({
-      sub: user.id,
-      email: user.email,
-    });
-
-    return { user, access_token };
+    return this.buildToken(user.id, user.email);
   }
 
   async login(dto: LoginDto) {
-    const email = dto.email.trim().toLowerCase();
-    const user = await this.prisma.user.findUnique({ where: { email } });
+    const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
     if (!user) {
-      throw new UnauthorizedException('Email atau password salah');
+      throw new UnauthorizedException('Invalid credentials');
     }
 
-    const valid = await bcrypt.compare(dto.password, user.passwordHash);
-    if (!valid) {
-      throw new UnauthorizedException('Email atau password salah');
+    const passwordMatches = await bcrypt.compare(dto.password, user.passwordHash);
+    if (!passwordMatches) {
+      throw new UnauthorizedException('Invalid credentials');
     }
 
-    const access_token = await this.jwtService.signAsync({
-      sub: user.id,
-      email: user.email,
-    });
+    return this.buildToken(user.id, user.email);
+  }
 
-    return {
-      user: { id: user.id, email: user.email, createdAt: user.createdAt },
-      access_token,
-    };
+  private buildToken(sub: string, email: string) {
+    const accessToken = this.jwtService.sign({ sub, email });
+    return { accessToken, user: { id: sub, email } };
   }
 }

@@ -1,13 +1,5 @@
-import { Priority } from '@prisma/client';
-import {
-  IsBoolean,
-  IsDateString,
-  IsEnum,
-  IsOptional,
-  IsString,
-  MaxLength,
-  MinLength,
-} from 'class-validator';
+import { IsDateString, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import type { Priority } from '@prisma/client';
 
 export class CreateTaskDto {
   @IsString()
@@ -17,7 +9,7 @@ export class CreateTaskDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(1000)
+  @MaxLength(2000)
   description?: string;
 
   @IsOptional()
@@ -25,10 +17,6 @@ export class CreateTaskDto {
   dueDate?: string;
 
   @IsOptional()
-  @IsEnum(Priority)
+  @IsIn(['low', 'medium', 'high'])
   priority?: Priority;
-
-  @IsOptional()
-  @IsBoolean()
-  done?: boolean;
 }
